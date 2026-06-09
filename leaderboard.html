@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Leaderboard — CodeBattle</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <a href="index.html" class="logo">⚔ CodeBattle</a>
+    <div class="nav-links">
+      <a href="index.html">Challenges</a>
+      <a href="leaderboard.html" class="active">Leaderboard</a>
+      <a href="submit.html">Submit Score</a>
+      <a href="create.html" class="btn-nav">+ Add Challenge</a>
+    </div>
+  </div>
+</nav>
+
+<div class="page-wrap">
+  <div class="page-title">🏆 Leaderboard</div>
+  <div class="page-sub">Top performers across all challenges</div>
+
+  <div class="filters" style="margin-bottom:24px">
+    <select id="filter-problem" class="lang-sel" style="flex:1;max-width:300px" onchange="loadLeaderboard()">
+      <option value="all">All challenges</option>
+    </select>
+    <select id="filter-lang" class="lang-sel" onchange="loadLeaderboard()">
+      <option value="all">All languages</option>
+      <option value="Python 3">Python</option>
+      <option value="C++17">C++</option>
+      <option value="Java">Java</option>
+      <option value="C">C</option>
+      <option value="JavaScript">JavaScript</option>
+    </select>
+  </div>
+
+  <div id="lb-wrap">
+    <div class="loading">Loading leaderboard...</div>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>Built with ❤ · Powered by Supabase · Free forever</p>
+</footer>
+
+<script src="config.js"></script>
+<script>
+async function loadProblemsFilter(){
+  try{
+    const res = await fetch(`${SUPABASE_URL}/problems?select=id,title&order=created_at.desc`,{
+      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${SUPABASE_KEY}`}
+    });
+    const data = await res.json();
+    const sel = document.getElementById('filter-problem');
+    data.forEach(p=>{
+      const opt = document.createElement('option');
+      opt.value = p.title;
+      opt.textContent = p.title;
+      sel.appendChild(opt);
+    });
+  }catch(e){}
+}
+
+async function loadLeaderboard(){
+  const prob = document.getElementById('filter-problem').value;
+  const lang = document.getElementById('filter-lang').value;
+  let url = `${SUPABASE_URL}/submissions?select=*&order=score.desc,time_taken.asc`;
+  if(prob!=='all') url += `&problem_title=eq.${encodeURIComponent(prob)}`;
+  if(lang!=='all') url += `&language=eq.${encodeURIComponent(lang)}`;
+  try{
+    const res = await fetch(url,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${SUPABASE_KEY}`}});
+    const data = await res.json();
+    renderLeaderboard(data);
+  }catch(e){
+    document.getElementById('lb-wrap').innerHTML='<div class="error">Could not load leaderboard.</div>';
+  }
+}
+
+function renderLeaderboard(data){
+  const wrap = document.getElementById('lb-wrap');
+  if(!data.length){
+    wrap.innerHTML='<div class="empty">No submissions yet. <a href="index.html">Be the first to solve a challenge!</a></div>';
+    return;
+  }
+  wrap.innerHTML=`
+    <table class="lb-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Participant</th>
+          <th>Challenge</th>
+          <th>Language</th>
+          <th>Score</th>
+          <th>Time (mins)</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${data.map((s,i)=>`
+          <tr class="${i===0?'rank-1':i===1?'rank-2':i===2?'rank-3':''}">
+            <td style="font-family:var(--font-mono);font-weight:700">${i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1}</td>
+            <td style="font-weight:600">${s.name||'Anonymous'}</td>
+            <td style="color:var(--text2)">${s.problem_title||'—'}</td>
+            <td><span class="cat-tag">${s.language||'—'}</span></td>
+            <td><span class="score-pill">${s.score||0}</span></td>
+            <td style="color:var(--text2);font-family:var(--font-mono)">${s.time_taken||'—'}</td>
+            <td style="color:var(--text2);font-size:12px">${s.submitted_at?new Date(s.submitted_at).toLocaleDateString():'—'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+loadProblemsFilter();
+loadLeaderboard();
+</script>
+</body>
+</html>

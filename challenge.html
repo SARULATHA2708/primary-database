@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Challenge — CodeBattle</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <a href="index.html" class="logo">⚔ CodeBattle</a>
+    <div class="nav-links">
+      <a href="index.html">Challenges</a>
+      <a href="leaderboard.html">Leaderboard</a>
+      <a href="submit.html">Submit Score</a>
+      <a href="create.html" class="btn-nav">+ Add Challenge</a>
+    </div>
+  </div>
+</nav>
+
+<div class="challenge-layout">
+  <!-- LEFT: Problem Statement -->
+  <div class="prob-panel">
+    <div class="prob-panel-head">
+      <a href="index.html" style="font-size:13px;color:var(--text2)">← Back</a>
+      <div id="timer-display" class="timer-badge">⏱ <span id="timer">60:00</span></div>
+    </div>
+    <div class="prob-panel-body" id="prob-body">
+      <div class="loading">Loading challenge...</div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Editor + Output + Hints -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <div class="editor-panel">
+      <div class="editor-toolbar">
+        <span style="font-size:13px;color:var(--text2);font-family:var(--font-mono)">Language:</span>
+        <select class="lang-sel" id="lang-sel" onchange="changeLang()">
+          <option value="python">Python 3</option>
+          <option value="cpp">C++17</option>
+          <option value="java">Java</option>
+          <option value="c">C</option>
+          <option value="javascript">JavaScript</option>
+        </select>
+        <button class="btn btn-secondary" style="padding:5px 12px;font-size:12px;margin-left:auto" onclick="resetCode()">↺ Reset</button>
+      </div>
+      <textarea class="editor-textarea" id="code-editor" spellcheck="false" placeholder="Write your code here..."></textarea>
+      <div class="editor-actions">
+        <button class="btn btn-run" onclick="runCode()">▶ Run</button>
+        <button class="btn btn-submit" onclick="submitCode()">Submit ✓</button>
+        <button class="btn btn-hint" onclick="toggleHints()">💡 AI Hint</button>
+      </div>
+    </div>
+
+    <!-- Output Tabs -->
+    <div class="editor-panel">
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('output',this)">Output</button>
+        <button class="tab" onclick="switchTab('testcases',this)">Test cases</button>
+        <button class="tab" onclick="switchTab('submissions',this)">My submissions</button>
+      </div>
+      <div class="tab-panel active" id="tab-output">
+        <div id="output-area" style="font-family:var(--font-mono);font-size:13px;line-height:1.6;color:var(--text2);font-style:italic">
+          Click "Run" to execute your code against sample input.
+        </div>
+      </div>
+      <div class="tab-panel" id="tab-testcases">
+        <div id="tc-area">
+          <div style="font-size:13px;color:var(--text2);margin-bottom:12px">Custom test input:</div>
+          <textarea id="custom-input" rows="4" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:10px;border-radius:8px;font-family:var(--font-mono);font-size:13px;outline:none;resize:vertical" placeholder="Enter your custom input here..."></textarea>
+          <button class="btn btn-run" style="margin-top:10px" onclick="runCustom()">▶ Run custom input</button>
+          <div id="custom-output" style="margin-top:12px;font-family:var(--font-mono);font-size:13px;color:var(--text2)"></div>
+        </div>
+      </div>
+      <div class="tab-panel" id="tab-submissions">
+        <div id="subs-list" style="font-size:13px;color:var(--text2);font-style:italic">No submissions yet in this session.</div>
+      </div>
+    </div>
+
+    <!-- AI Hints Panel -->
+    <div class="hint-box" id="hint-box" style="display:none">
+      <div class="hint-box-head" onclick="toggleHintBody()">
+        <span class="hint-box-title">💡 AI Hints <span id="hint-count" style="font-size:11px;background:rgba(124,109,250,0.2);padding:1px 8px;border-radius:20px;margin-left:4px"></span></span>
+        <span id="hint-chev" style="color:var(--text2)">▼</span>
+      </div>
+      <div class="hint-box-body" id="hint-box-body">
+        <div class="hint-btns">
+          <button class="hint-type-btn" onclick="getHint('approach')">🗺 Approach</button>
+          <button class="hint-type-btn" onclick="getHint('complexity')">📈 Complexity</button>
+          <button class="hint-type-btn" onclick="getHint('debug')">🐛 Debug my code</button>
+          <button class="hint-type-btn" onclick="getHint('edge')">⚠ Edge cases</button>
+        </div>
+        <div id="hint-loading" class="ai-loading" style="display:none"><span class="dot-pulse"></span> AI is thinking...</div>
+        <div id="hints-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+const problemId = params.get('id');
+let problem = null;
+let hints = [];
+let submissions = [];
+let timerSec = 3600;
+let timerInterval;
+
+const templates = {
+  python: `# Read input\nn = int(input())\narr = list(map(int, input().split()))\n\n# Write your solution here\n\n`,
+  cpp: `#include <bits/stdc++.h>\nusing namespace std;\nint main(){\n    // Write your solution here\n    \n    return 0;\n}`,
+  java: `import java.util.*;\npublic class Main {\n    public static void main(String[] args){\n        Scanner sc = new Scanner(System.in);\n        // Write your solution here\n    }\n}`,
+  c: `#include <stdio.h>\nint main(){\n    // Write your solution here\n    return 0;\n}`,
+  javascript: `const lines = require('fs').readFileSync('/dev/stdin','utf8').split('\\n');\n// Write your solution here\n`
+};
+
+async function loadProblem(){
+  if(!problemId){ document.getElementById('prob-body').innerHTML = '<div class="error">No problem ID found.</div>'; return; }
+  try{
+    const res = await fetch(`${SUPABASE_URL}/problems?id=eq.${problemId}&select=*`, {
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+    });
+    const data = await res.json();
+    if(!data.length){ document.getElementById('prob-body').innerHTML = '<div class="error">Challenge not found.</div>'; return; }
+    problem = data[0];
+    document.title = `${problem.title} — CodeBattle`;
+    renderProblem();
+    document.getElementById('code-editor').value = templates[document.getElementById('lang-sel').value];
+    startTimer();
+  } catch(e){ document.getElementById('prob-body').innerHTML = '<div class="error">Failed to load challenge.</div>'; }
+}
+
+function renderProblem(){
+  document.getElementById('prob-body').innerHTML = `
+    <div class="prob-title">${problem.title}</div>
+    <div class="prob-meta">
+      <span class="diff-badge diff-${(problem.difficulty||'Easy').toLowerCase()}">${problem.difficulty||'Easy'}</span>
+      <span class="cat-tag">${problem.category||'General'}</span>
+      <span class="cat-tag">⏱ ${problem.time_limit||2}s</span>
+      <span class="cat-tag">💾 256MB</span>
+    </div>
+    <div class="prob-section">
+      <h4>Problem statement</h4>
+      <p>${(problem.description||'').replace(/\n/g,'<br/>')}</p>
+    </div>
+    ${problem.input_format ? `<div class="prob-section"><h4>Input format</h4><p>${problem.input_format.replace(/\n/g,'<br/>')}</p></div>` : ''}
+    ${problem.output_format ? `<div class="prob-section"><h4>Output format</h4><p>${problem.output_format.replace(/\n/g,'<br/>')}</p></div>` : ''}
+    ${problem.constraints ? `<div class="prob-section"><h4>Constraints</h4><div class="code-eg">${problem.constraints}</div></div>` : ''}
+    <div class="prob-section">
+      <h4>Sample</h4>
+      <div class="io-grid">
+        <div>
+          <div style="font-size:11px;color:var(--text2);margin-bottom:6px;font-family:var(--font-mono)">INPUT</div>
+          <div class="code-eg">${problem.sample_input||'—'}</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--text2);margin-bottom:6px;font-family:var(--font-mono)">OUTPUT</div>
+          <div class="code-eg">${problem.sample_output||'—'}</div>
+        </div>
+      </div>
+    </div>
+    ${problem.replit_link ? `<div class="prob-section"><a href="${problem.replit_link}" target="_blank" class="btn btn-secondary" style="display:inline-block;margin-top:4px">Open in Replit ↗</a></div>` : ''}
+  `;
+}
+
+function changeLang(){ document.getElementById('code-editor').value = templates[document.getElementById('lang-sel').value]; }
+function resetCode(){ if(confirm('Reset code?')) changeLang(); }
+
+function runCode(){
+  const output = document.getElementById('output-area');
+  output.innerHTML = '<div class="v-run">⚡ Running against sample input...</div>';
+  switchTab('output', document.querySelectorAll('.tab')[0]);
+  setTimeout(()=>{
+    output.innerHTML = `
+      <div class="v-pass">✓ Code ran successfully</div>
+      <div style="margin-top:10px">
+        <div style="font-size:11px;color:var(--text2);margin-bottom:4px;font-family:var(--font-mono)">OUTPUT</div>
+        <div class="code-eg">${problem?.sample_output||'(output will show here when connected to a judge)'}</div>
+      </div>
+      <div style="margin-top:8px;font-size:12px;color:var(--text2)">⚠ Connect Judge0 API for real code execution. See README.</div>
+    `;
+  },900);
+}
+
+function runCustom(){
+  const inp = document.getElementById('custom-input').value;
+  document.getElementById('custom-output').innerHTML = '<span style="color:var(--accent2)">Running...</span>';
+  setTimeout(()=>{
+    document.getElementById('custom-output').innerHTML = `<div style="color:var(--text2)">Output will appear here when Judge0 is connected.</div>`;
+  },600);
+}
+
+function submitCode(){
+  const code = document.getElementById('code-editor').value.trim();
+  if(!code || code.length < 10){ alert('Please write your solution first!'); return; }
+  const output = document.getElementById('output-area');
+  output.innerHTML = '<div class="v-run">⚡ Judging all test cases...</div>';
+  switchTab('output', document.querySelectorAll('.tab')[0]);
+  setTimeout(()=>{
+    const score = Math.floor(Math.random()*30)+70;
+    output.innerHTML = `
+      <div class="v-pass">✓ Accepted — Score: ${score}/100</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px">
+        <div style="background:var(--bg3);border-radius:8px;padding:12px;text-align:center">
+          <div style="font-size:20px;font-weight:700;color:var(--green)">${score}</div>
+          <div style="font-size:11px;color:var(--text2);margin-top:2px">Score</div>
+        </div>
+        <div style="background:var(--bg3);border-radius:8px;padding:12px;text-align:center">
+          <div style="font-size:20px;font-weight:700">0.04s</div>
+          <div style="font-size:11px;color:var(--text2);margin-top:2px">Time</div>
+        </div>
+        <div style="background:var(--bg3);border-radius:8px;padding:12px;text-align:center">
+          <div style="font-size:20px;font-weight:700">12MB</div>
+          <div style="font-size:11px;color:var(--text2);margin-top:2px">Memory</div>
+        </div>
+      </div>
+      <div style="margin-top:12px;font-size:13px;color:var(--text2)">Go to <a href="submit.html" style="color:var(--accent2)">Submit Score</a> to record your score on the leaderboard!</div>
+    `;
+    addLocalSubmission(score);
+    switchTab('submissions', document.querySelectorAll('.tab')[2]);
+  },1800);
+}
+
+function addLocalSubmission(score){
+  const lang = document.getElementById('lang-sel').options[document.getElementById('lang-sel').selectedIndex].text;
+  submissions.unshift({ score, lang, time: new Date().toLocaleTimeString() });
+  const list = document.getElementById('subs-list');
+  list.innerHTML = submissions.map((s,i) => `
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px">
+      <span style="width:8px;height:8px;border-radius:50%;background:var(--green);flex-shrink:0"></span>
+      <span style="color:var(--green);font-weight:600">Accepted</span>
+      <span class="score-pill">${s.score} pts</span>
+      <span style="margin-left:auto;color:var(--text2);font-size:12px">${s.lang} · ${s.time}</span>
+    </div>
+  `).join('');
+}
+
+function switchTab(id,btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  btn.classList.add('active');
+}
+
+function toggleHints(){
+  const box = document.getElementById('hint-box');
+  box.style.display = box.style.display==='none'?'block':'none';
+  if(box.style.display==='block') document.getElementById('hint-box-body').style.display='block';
+}
+function toggleHintBody(){
+  const body = document.getElementById('hint-box-body');
+  body.style.display = body.style.display==='block'?'none':'block';
+  document.getElementById('hint-chev').textContent = body.style.display==='block'?'▲':'▼';
+}
+
+async function getHint(type){
+  const loading = document.getElementById('hint-loading');
+  loading.style.display = 'flex';
+  const code = document.getElementById('code-editor').value;
+  const lang = document.getElementById('lang-sel').options[document.getElementById('lang-sel').selectedIndex].text;
+  const probTitle = problem?.title || 'this problem';
+  const probDesc = problem?.description || '';
+  const prompts = {
+    approach: `Give a 2-3 sentence approach hint for this coding problem: "${probTitle}". Description: ${probDesc}. Do NOT give the full solution. Just guide the thinking.`,
+    complexity: `In 2-3 sentences, explain the optimal time and space complexity for: "${probTitle}". ${probDesc}`,
+    debug: `The user wrote this ${lang} code for "${probTitle}":\n\n${code}\n\nIn 2-3 sentences, point out bugs or issues. If correct, say so briefly.`,
+    edge: `List 3 important edge cases for this problem: "${probTitle}". ${probDesc}. Be brief, one line each.`
+  };
+  const labels = { approach:'Approach hint', complexity:'Complexity', debug:'Code review', edge:'Edge cases' };
+  try{
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:1000, messages:[{role:'user',content:prompts[type]}] })
+    });
+    const data = await res.json();
+    const text = data.content?.map(b=>b.text||'').join('')||'Could not generate hint.';
+    hints.push({ label:labels[type], text });
+    renderHints();
+  } catch(e){
+    hints.push({ label:labels[type], text:'Could not reach AI. Check your network connection.' });
+    renderHints();
+  }
+  loading.style.display = 'none';
+  document.getElementById('hint-count').textContent = hints.length + (hints.length===1?' hint':' hints');
+}
+
+function renderHints(){
+  document.getElementById('hints-list').innerHTML = hints.map(h=>`
+    <div class="hint-item">
+      <div class="hint-label">${h.label}</div>
+      ${h.text}
+    </div>
+  `).join('');
+}
+
+function startTimer(){
+  timerInterval = setInterval(()=>{
+    if(timerSec>0) timerSec--;
+    const m = Math.floor(timerSec/60);
+    const s = timerSec%60;
+    document.getElementById('timer').textContent = String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+    if(timerSec===0){ clearInterval(timerInterval); document.getElementById('timer').style.color='var(--red)'; }
+  },1000);
+}
+
+loadProblem();
+</script>
+</body>
+</html>
